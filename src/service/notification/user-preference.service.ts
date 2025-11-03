@@ -1,9 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { NotificationChannel } from '@/model/notification/notification-channel.enum';
 import {
   UpdateUserPreferenceDto,
   UserPreferenceResponseDto,
 } from '@/common/dto/notification/user-preference.dto';
+import { LoggerService } from '@/logger/logger.service';
 
 export interface UserPreference {
   userId: string;
@@ -14,7 +15,9 @@ export interface UserPreference {
 
 @Injectable()
 export class UserPreferenceService {
-  private readonly logger = new Logger(UserPreferenceService.name);
+  constructor(private readonly logger: LoggerService) {
+    this.logger.setContext('UserPreferenceService');
+  }
   
   // In-memory storage (prototype) - would use Redis/DB in production
   private readonly preferences = new Map<string, UserPreference>();
@@ -66,7 +69,11 @@ export class UserPreferenceService {
     };
 
     this.preferences.set(userId, updated);
-    this.logger.log(`Updated preferences for user ${userId}`);
+    this.logger.debug('User preferences updated', undefined, {
+      userId,
+      optOut: updated.optOut,
+      channels: updated.channels,
+    });
 
     return {
       userId: updated.userId,

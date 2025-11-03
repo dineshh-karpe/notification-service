@@ -1,11 +1,15 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { NotificationChannel } from '@/model/notification/notification-channel.enum';
 import { INotificationChannel, ChannelSendResult } from '@/model/notification/notification-channel.interface';
+import { LoggerService } from '@/logger/logger.service';
 
 @Injectable()
 export class EmailChannelService implements INotificationChannel {
   readonly channel = NotificationChannel.EMAIL;
-  private readonly logger = new Logger(EmailChannelService.name);
+  
+  constructor(private readonly logger: LoggerService) {
+    this.logger.setContext('EmailChannelService');
+  }
 
   async send(
     content: string,
@@ -19,9 +23,11 @@ export class EmailChannelService implements INotificationChannel {
       await this.simulateNetworkDelay();
       
       // For prototype: log to console instead of actually sending
-      this.logger.log(`[EMAIL] To: ${recipient}`);
-      this.logger.log(`[EMAIL] Subject: ${options?.subject || 'Notification'}`);
-      this.logger.log(`[EMAIL] Body: ${content}`);
+      this.logger.debug('Email notification details', undefined, {
+        recipient,
+        subject: options?.subject || 'Notification',
+        bodyLength: content.length,
+      });
       
       const responseTime = Date.now() - startTime;
       

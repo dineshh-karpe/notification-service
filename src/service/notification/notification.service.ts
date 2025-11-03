@@ -1,6 +1,5 @@
 import {
   Injectable,
-  Logger,
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
@@ -16,18 +15,20 @@ import { RetryService } from '@/service/notification/retry.service';
 import { UserPreferenceService } from '@/service/notification/user-preference.service';
 import { NotificationStoreService } from '@/service/notification/notification-store.service';
 import { INotificationChannel } from '@/model/notification/notification-channel.interface';
+import { LoggerService, LogLevel } from '@/logger/logger.service';
 
 @Injectable()
 export class NotificationService {
-  private readonly logger = new Logger(NotificationService.name);
-
   constructor(
+    private readonly logger: LoggerService,
     private readonly templateService: TemplateService,
     private readonly channelFactory: ChannelFactoryService,
     private readonly retryService: RetryService,
     private readonly preferenceService: UserPreferenceService,
     private readonly notificationStore: NotificationStoreService,
-  ) {}
+  ) {
+    this.logger.setContext('NotificationService');
+  }
 
   /**
    * Send a notification
@@ -43,8 +44,12 @@ export class NotificationService {
 
     // Check user preferences
     if (!this.preferenceService.canReceiveNotification(dto.userId, dto.channel)) {
-      this.logger.warn(
-        `User ${dto.userId} cannot receive ${dto.channel} notifications (opted out or channel disabled)`
+      this.logger.logNotification(
+        LogLevel.WARN,
+        `User cannot receive ${dto.channel} notifications (opted out or channel disabled)`,
+        '',
+        undefined,
+        { userId: dto.userId, channel: dto.channel }
       );
       throw new BadRequestException(
         `User ${dto.userId} has opted out or disabled ${dto.channel} channel`
@@ -65,9 +70,30 @@ export class NotificationService {
 
     this.notificationStore.save(notification);
 
+    this.logger.logNotification(
+      LogLevel.INFO,
+      'Notification created and queued for processing',
+      notification.id,
+      undefined,
+      {
+        userId: notification.userId,
+        channel: notification.channel,
+        status: notification.status,
+      }
+    );
+
     // Send asynchronously (fire-and-forget)
     this.sendAsync(notification, dto.channelOptions).catch(error => {
-      this.logger.error(`Failed to send notification ${notification.id}:`, error);
+      this.logger.logNotification(
+        LogLevel.ERROR,
+        'Failed to send notification',
+        notification.id,
+        undefined,
+        {
+          error: error instanceof Error ? error.message : String(error),
+          stack: error instanceof Error ? error.stack : undefined,
+        }
+      );
     });
 
     return this.toResponseDto(notification);
@@ -149,9 +175,20 @@ export class NotificationService {
             notification.id,
             NotificationStatus.SENT
           );
-          this.logger.log(`Notification ${notification.id} sent successfully`);
+          this.logger.logNotification(
+            LogLevel.INFO,
+            'Notification sent successfully',
+            notification.id,
+            undefined,
+            {
+              attempt,
+              responseTime: result.responseTime,
+              channel: notification.channel,
+            }
+          );
         } else {
           lastError = result.error;
+          this.logger.logRetry(notification.id, attempt, maxAttempts, result.error);
           // Calculate delay for next retry
           if (attempt < maxAttempts) {
             const delay = this.retryService.calculateDelay(attempt);
@@ -171,6 +208,7 @@ export class NotificationService {
         };
 
         this.notificationStore.addAttempt(notification.id, attemptRecord);
+        this.logger.logRetry(notification.id, attempt, maxAttempts, errorMessage);
 
         // Calculate delay for next retry
         if (attempt < maxAttempts) {
@@ -187,8 +225,17 @@ export class NotificationService {
         NotificationStatus.FAILED,
         lastError
       );
-      this.logger.error(
-        `Notification ${notification.id} failed after ${attempt} attempts: ${lastError}`
+      this.logger.logNotification(
+        LogLevel.ERROR,
+        `Notification failed after ${attempt} attempts`,
+        notification.id,
+        undefined,
+        {
+          attempts: attempt,
+          maxAttempts,
+          error: lastError,
+          channel: notification.channel,
+        }
       );
     }
   }

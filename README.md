@@ -11,6 +11,7 @@ A scalable notification service built with NestJS that handles multiple notifica
 - ✅ **User Preferences**: Opt-out and channel-specific preferences
 - ✅ **Status Tracking**: Real-time notification status tracking
 - ✅ **Async Processing**: Fire-and-forget with status tracking
+- ✅ **Structured Logging**: Winston-based logging with correlation IDs
 - ✅ **API Documentation**: Swagger/OpenAPI at `/docs`
 - ✅ **Comprehensive Tests**: Unit and E2E tests
 
@@ -464,8 +465,13 @@ src/
 │           ├── email-channel.service.ts
 │           ├── webhook-channel.service.ts
 │           └── channel-factory.service.ts
-├── middleware/                # Middleware (rate limiting, etc.)
-│   └── rate-limit.middleware.ts
+├── middleware/                # Middleware (rate limiting, request ID, etc.)
+│   ├── rate-limit.middleware.ts
+│   └── request-id.middleware.ts
+├── logger/                    # Logging service
+│   ├── logger.service.ts
+│   ├── logger.module.ts
+│   └── nest-logger-adapter.ts
 ├── module/                    # Feature modules
 │   ├── health.module.ts
 │   └── notification.module.ts
@@ -496,6 +502,7 @@ test-rate-limit-retry.sh       # Manual test script for rate limiting and retry 
 - **class-validator**: For request validation and type safety
 - **@nestjs/swagger**: Auto-generated API documentation
 - **uuid**: Generate unique notification IDs
+- **winston**: Structured logging with file storage and console output
 
 ### Why In-Memory Storage?
 
@@ -518,6 +525,109 @@ For the prototype, we use in-memory Maps for:
 - **Standard Practice**: Common in distributed systems
 - **Prevents Overload**: Gives downstream services time to recover
 - **Configurable**: Can tune based on provider characteristics
+
+### Why Winston for Logging?
+
+- **Structured Logging**: JSON format for production, colored console for development
+- **File Storage**: Automatic log rotation and separate error logs
+- **Correlation IDs**: Built-in support for request tracing
+- **Production Ready**: Industry-standard logging library
+- **Configurable**: Adjustable log levels via environment variables
+
+## Logging
+
+The service uses Winston for structured logging with correlation IDs and file storage.
+
+### Log Levels
+
+Set log level via environment variable:
+```bash
+LOG_LEVEL=debug npm run start:dev
+```
+
+Available levels: `error`, `warn`, `info`, `debug`, `verbose` (default: `info`)
+
+### Log Files
+
+Logs are automatically stored in the `logs/` directory:
+- `logs/error.log` - Only error-level logs
+- `logs/combined.log` - All logs (all levels)
+
+**Note**: Log files are in `.gitignore` - they're generated at runtime.
+
+### Log Format
+
+**Console Output (Development):**
+```
+2025-11-03 23:47:58.230 [info] [NotificationService] [abc-123] Notification sent {"userId":"user1","channel":"email"}
+```
+
+**File Output (Production - JSON):**
+```json
+{
+  "level": "info",
+  "message": "Notification sent",
+  "context": "NotificationService",
+  "correlationId": "abc-123",
+  "timestamp": "2025-11-03 23:47:58.230",
+  "notificationId": "notif-123",
+  "userId": "user1",
+  "channel": "email"
+}
+```
+
+### Correlation IDs
+
+All requests automatically receive a correlation ID via `X-Request-ID` header:
+- Generated automatically if not provided
+- Included in all log entries for request tracing
+- Enables tracking requests across distributed systems
+
+### Usage Example
+
+```typescript
+import { LoggerService, LogLevel } from '@/logger/logger.service';
+
+@Injectable()
+export class MyService {
+  constructor(private readonly logger: LoggerService) {
+    this.logger.setContext('MyService');
+  }
+
+  someMethod() {
+    // Basic logging
+    this.logger.log('Information message');
+    this.logger.error('Error occurred', error.stack);
+    this.logger.warn('Warning message');
+    this.logger.debug('Debug information');
+
+    // Notification-specific logging
+    this.logger.logNotification(
+      LogLevel.INFO,
+      'Notification sent',
+      notificationId,
+      undefined,
+      { userId, channel }
+    );
+
+    // Retry logging
+    this.logger.logRetry(notificationId, attempt, maxAttempts, error);
+
+    // Rate limit logging
+    this.logger.logRateLimit(userId, ip);
+  }
+}
+```
+
+### What Gets Logged
+
+- **Notification Events**: Creation, sending, success, failure
+- **Retry Attempts**: All retry attempts with error details
+- **Rate Limit Violations**: User/IP and violation details
+- **Channel Operations**: Email/webhook send attempts
+- **User Preferences**: Updates and changes
+- **Errors**: All errors with stack traces
+- **Performance**: Response times and operation durations
 
 ## Future Enhancements
 

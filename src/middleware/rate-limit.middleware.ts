@@ -1,5 +1,6 @@
 import { Injectable, NestMiddleware, HttpException, HttpStatus } from '@nestjs/common';
 import { Request, Response, NextFunction } from 'express';
+import { LoggerService } from '@/logger/logger.service';
 
 interface RateLimitStore {
   tokens: number;
@@ -17,6 +18,10 @@ interface RateLimitStore {
 @Injectable()
 export class RateLimitMiddleware implements NestMiddleware {
   private readonly stores = new Map<string, RateLimitStore>();
+  
+  constructor(private readonly logger: LoggerService) {
+    this.logger.setContext('RateLimitMiddleware');
+  }
   
   // Configuration: 100 requests per minute per user
   private readonly tokensPerWindow = 100;
@@ -58,6 +63,12 @@ export class RateLimitMiddleware implements NestMiddleware {
     } else {
       const retryAfter = Math.ceil((1 - store.tokens) / this.refillRate / 1000);
       res.setHeader('Retry-After', retryAfter.toString());
+      
+      // Log rate limit violation
+      const userId = req.body?.userId || req.params?.userId || 'unknown';
+      const ip = req.ip || req.socket.remoteAddress || 'unknown';
+      this.logger.logRateLimit(userId, ip, 'RateLimitMiddleware');
+      
       throw new HttpException(
         {
           statusCode: HttpStatus.TOO_MANY_REQUESTS,

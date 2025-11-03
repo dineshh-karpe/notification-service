@@ -1,11 +1,15 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { NotificationChannel } from '@/model/notification/notification-channel.enum';
 import { INotificationChannel, ChannelSendResult } from '@/model/notification/notification-channel.interface';
+import { LoggerService } from '@/logger/logger.service';
 
 @Injectable()
 export class WebhookChannelService implements INotificationChannel {
   readonly channel = NotificationChannel.WEBHOOK;
-  private readonly logger = new Logger(WebhookChannelService.name);
+  
+  constructor(private readonly logger: LoggerService) {
+    this.logger.setContext('WebhookChannelService');
+  }
 
   async send(
     content: string,
@@ -59,7 +63,11 @@ export class WebhookChannelService implements INotificationChannel {
         };
       }
 
-      this.logger.log(`[WEBHOOK] Successfully sent to ${url}`);
+      this.logger.debug('Webhook sent successfully', undefined, {
+        url,
+        responseTime,
+        status: response.status,
+      });
       
       return {
         success: true,
@@ -71,6 +79,7 @@ export class WebhookChannelService implements INotificationChannel {
       const errorMessage = error instanceof Error ? error.message : 'Unknown error';
       
       if (error instanceof TypeError && error.message.includes('Invalid URL')) {
+        this.logger.warn('Invalid webhook URL', undefined, { url });
         return {
           success: false,
           error: 'Invalid webhook URL',
@@ -78,7 +87,12 @@ export class WebhookChannelService implements INotificationChannel {
         };
       }
 
-      this.logger.error(`[WEBHOOK] Failed to send to ${url}: ${errorMessage}`);
+      this.logger.error(
+        `Webhook failed to send: ${errorMessage}`,
+        error instanceof Error ? error.stack : undefined,
+        undefined,
+        { url, responseTime }
+      );
       
       return {
         success: false,

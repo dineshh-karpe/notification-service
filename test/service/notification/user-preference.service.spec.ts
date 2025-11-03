@@ -1,16 +1,22 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { UserPreferenceService } from '@/service/notification/user-preference.service';
 import { NotificationChannel } from '@/model/notification/notification-channel.enum';
+import { LoggerService } from '@/logger/logger.service';
 
 describe('UserPreferenceService', () => {
   let service: UserPreferenceService;
+  let loggerService: LoggerService;
 
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
-      providers: [UserPreferenceService],
+      providers: [
+        UserPreferenceService,
+        LoggerService,
+      ],
     }).compile();
 
     service = module.get<UserPreferenceService>(UserPreferenceService);
+    loggerService = module.get<LoggerService>(LoggerService);
   });
 
   it('should be defined', () => {
