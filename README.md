@@ -192,9 +192,9 @@ For prototype, emails are logged to console instead of actually being sent.
 
 ### Webhook Channel
 
-Sends HTTP POST requests to the specified URL.
+Sends HTTP POST requests to the specified URL. **Auto-detects Slack webhooks** and formats payload accordingly.
 
-**Example:**
+#### Generic Webhook Example:
 ```json
 {
   "userId": "user123",
@@ -213,6 +213,82 @@ Sends HTTP POST requests to the specified URL.
   }
 }
 ```
+
+#### Slack Webhook Example (Auto-detected):
+```json
+{
+  "userId": "user123",
+  "channel": "webhook",
+  "template": "Order {{orderId}} has been shipped to {{customerName}}",
+  "variables": {
+    "orderId": "ORD-12345",
+    "customerName": "John Doe"
+  },
+  "channelOptions": {
+    "url": "https://hooks.slack.com/services/YOUR/WEBHOOK/URL",
+    "slackUsername": "Order System",
+    "slackIconEmoji": ":package:",
+    "slackChannel": "#orders"
+  }
+}
+```
+
+#### Slack Webhook Using Environment Variable:
+Set `SLACK_WEBHOOK_URL` in your `.env` file:
+```bash
+SLACK_WEBHOOK_URL=https://hooks.slack.com/services/YOUR/WEBHOOK/URL
+```
+
+Then send notifications with `slack: true` flag (URL is optional if env var is set):
+```json
+{
+  "userId": "user123",
+  "channel": "webhook",
+  "template": "Alert: {{message}}",
+  "variables": { "message": "System is running low on resources" },
+  "channelOptions": {
+    "slack": true,
+    "slackUsername": "System Monitor",
+    "slackIconEmoji": ":warning:"
+  }
+}
+```
+
+#### Slack Block Kit Format (Rich Messages):
+```json
+{
+  "userId": "user123",
+  "channel": "webhook",
+  "template": "Order notification",
+  "channelOptions": {
+    "url": "https://hooks.slack.com/services/YOUR/WEBHOOK/URL",
+    "slackBlocks": [
+      {
+        "type": "header",
+        "text": {
+          "type": "plain_text",
+          "text": "Order Shipped!"
+        }
+      },
+      {
+        "type": "section",
+        "text": {
+          "type": "mrkdwn",
+          "text": "Order *ORD-12345* has been shipped!"
+        }
+      }
+    ]
+  }
+}
+```
+
+**Slack Webhook Features:**
+- ✅ Auto-detects Slack URLs (contains `slack.com` or `hooks.slack.com`)
+- ✅ Formats payload as Slack expects (`text` field instead of `content`)
+- ✅ Supports Slack username, icon (emoji or URL), and channel
+- ✅ Supports Slack Block Kit for rich messages
+- ✅ Supports Slack attachments format
+- ✅ Falls back to environment variable `SLACK_WEBHOOK_URL` if URL not provided and `slack: true`
 
 ## Template System
 

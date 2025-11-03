@@ -6,4 +6,5 @@ export default registerAs('app', () => ({
   fallbackLanguage: process.env.APP_FALLBACK_LANGUAGE || 'en',
   headerLanguage: process.env.APP_HEADER_LANGUAGE || 'x-custom-lang',
   corsOrigins: process.env.CORS_ORIGINS?.split(',') || ['http://localhost:3000'],
+  slackWebhookUrl: process.env.SLACK_WEBHOOK_URL,
 }));
