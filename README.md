@@ -4,7 +4,8 @@ A scalable notification service built with NestJS that handles multiple notifica
 
 ## Features
 
-- ✅ **Multiple Channels**: Email (console logging for prototype), Webhook (real HTTP calls)
+- ✅ **Multiple Channels**: Email (console logging for prototype), Webhook (real HTTP calls), **Slack webhooks** (auto-detected)
+- ✅ **Slack Integration**: Auto-detection, environment variable support, Block Kit, rich formatting
 - ✅ **Template Engine**: `{{variable}}` substitution with validation
 - ✅ **Retry Logic**: Exponential backoff with configurable max attempts
 - ✅ **Rate Limiting**: Token bucket algorithm to prevent abuse
@@ -568,6 +569,7 @@ test/
 ├── app.e2e-spec.ts            # E2E tests for app
 └── jest-e2e.json              # E2E test configuration
 test-rate-limit-retry.sh       # Manual test script for rate limiting and retry strategy
+test-slack-webhook.sh          # Manual test script for Slack webhook integration
 ```
 
 ## Technical Decisions & Justification

@@ -45,6 +45,8 @@ This document outlines the architecture for a scalable notification service capa
 │  │  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐     │   │
 │  │  │   Email     │  │    SMS      │  │  Webhook    │     │   │
 │  │  │  Provider   │  │  Provider   │  │  Provider   │     │   │
+│  │  │            │  │            │  │  (Slack     │     │   │
+│  │  │            │  │            │  │   Auto-detect)│     │   │
 │  │  └─────────────┘  └─────────────┘  └─────────────┘     │   │
 │  └──────────────────────────────────────────────────────────┘   │
 └────────────────────────────┬────────────────────────────────────┘
@@ -73,6 +75,7 @@ This document outlines the architecture for a scalable notification service capa
 │  - Email Providers (SendGrid, SES, etc.)                         │
 │  - SMS Providers (Twilio, etc.)                                 │
 │  - Webhook endpoints (customer systems)                         │
+│  - Slack webhooks (auto-detected, Block Kit support)            │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -132,6 +135,18 @@ This document outlines the architecture for a scalable notification service capa
 - Better user experience
 - Can be extended with job queue (BullMQ, etc.) for scale
 
+### 7. **Slack Webhook Integration**
+**Decision**: Auto-detection of Slack webhooks with intelligent payload formatting
+
+**Rationale**:
+- **Auto-detection**: Identifies Slack webhooks by URL pattern (`slack.com`, `hooks.slack.com`) or explicit flag
+- **Payload Formatting**: Automatically formats messages with Slack's expected `text` field instead of generic `content`
+- **Environment Variable Support**: Falls back to `SLACK_WEBHOOK_URL` when `slack: true` flag is set without explicit URL
+- **Rich Formatting Support**: Supports Slack Block Kit, attachments, custom username, icons (emoji/URL), and channel targeting
+- **Backward Compatibility**: Maintains support for generic webhooks while adding Slack-specific features
+- **Security**: Masks webhook URLs in logs to prevent credential exposure
+- **Flexibility**: Works seamlessly with existing template system and retry mechanisms
+
 ## Likely Bottlenecks & Solutions
 
 ### 1. **Single-Threaded Processing**
@@ -187,6 +202,16 @@ This document outlines the architecture for a scalable notification service capa
 - Implement timeout and circuit breakers
 - Consider message queues for async delivery
 
+### 7. **Slack Webhook Rate Limits**
+**Bottleneck**: Slack webhook endpoints have rate limits (typically 1 request/second per webhook URL)
+
+**Solution**:
+- Implement per-webhook rate limiting
+- Queue Slack notifications when limits are reached
+- Use multiple Slack webhook URLs with round-robin distribution
+- Implement exponential backoff specifically for Slack 429 responses
+- Cache Slack webhook configuration to reduce lookup overhead
+
 ## Monitoring & Observability Strategy
 
 ### 1. **Metrics**
@@ -214,6 +239,8 @@ This document outlines the architecture for a scalable notification service capa
 - Log all notification attempts with status
 - Log retry attempts and failures
 - Log rate limit violations
+- Log Slack webhook auto-detection events
+- Mask sensitive webhook URLs in logs
 
 ### 3. **Tracing**
 - Distributed tracing for notification flow
@@ -231,11 +258,13 @@ This document outlines the architecture for a scalable notification service capa
 
 ### 5. **Dashboards**
 - Real-time notification throughput
-- Channel health status
+- Channel health status (Email, SMS, Webhook, Slack)
 - Error rate trends
 - User preference statistics
 - Retry success rate
 - Provider status (email, SMS, webhook services)
+- Slack webhook delivery rates and response times
+- Slack auto-detection statistics
 
 ### 6. **Health Checks**
 - External provider connectivity
@@ -285,7 +314,7 @@ This document outlines the architecture for a scalable notification service capa
 
 ## Testing Rate Limiting & Retry Strategy
 
-The service includes a comprehensive test script to verify rate limiting and retry mechanisms work correctly.
+The service includes comprehensive test scripts to verify rate limiting and retry mechanisms work correctly.
 
 ### Test Script: `test-rate-limit-retry.sh`
 
@@ -374,6 +403,114 @@ curl http://localhost:3000/api/v1/notifications/$NOTIF_ID
 - During retries: `retrying`
 - Final status: `sent` (success) or `failed` (after 3 attempts)
 - Total attempts: 3 with exponential backoff
+
+## Testing Slack Webhook Integration
+
+The service includes a dedicated test script to verify Slack webhook integration functionality.
+
+### Test Script: `test-slack-webhook.sh`
+
+This script demonstrates Slack webhook auto-detection and formatting:
+
+#### Slack Integration Tests
+- **Auto-detection Test**: Sends notification to Slack webhook URL to verify automatic detection and payload formatting
+- **Explicit Flag Test**: Uses `slack: true` flag to force Slack formatting
+- **Rich Message Test**: Tests custom formatting with Slack-specific options (username, emoji, channel)
+
+**Example Output:**
+```
+📤 Test 1: Basic Slack message (auto-detected)
+   Notification ID: b8b0fbbc-3965-4cbc-94c8-c2ff7ec0db6c
+   Status: sent
+
+📤 Test 2: Slack with explicit flag
+   Notification ID: aa0b0f9a-f398-4ec9-8074-3c0ba55f38ef
+   Status: sent
+
+✅ All tests passed! Check your Slack channel for messages.
+```
+
+#### Running the Test
+
+```bash
+# Make sure server is running
+npm run start:dev
+
+# In another terminal, run the test script
+chmod +x test-slack-webhook.sh
+./test-slack-webhook.sh
+```
+
+#### Manual Testing Examples
+
+**Test Slack Auto-detection:**
+```bash
+curl -X POST http://localhost:3000/api/v1/notifications \
+  -H "Content-Type: application/json" \
+  -d '{
+    "userId": "slack-test",
+    "channel": "webhook",
+    "template": "Alert: {{message}}",
+    "variables": { "message": "System alert" },
+    "channelOptions": {
+      "url": "https://hooks.slack.com/services/YOUR/WEBHOOK/URL",
+      "slackUsername": "Notification Bot",
+      "slackIconEmoji": ":rocket:"
+    }
+  }'
+```
+
+**Test Slack with Environment Variable:**
+```bash
+# Set in .env file
+SLACK_WEBHOOK_URL=https://hooks.slack.com/services/YOUR/WEBHOOK/URL
+
+# Send with slack flag (URL optional)
+curl -X POST http://localhost:3000/api/v1/notifications \
+  -H "Content-Type: application/json" \
+  -d '{
+    "userId": "slack-test",
+    "channel": "webhook",
+    "template": "Test message",
+    "channelOptions": {
+      "slack": true,
+      "slackUsername": "System Bot"
+    }
+  }'
+```
+
+**Test Slack Block Kit:**
+```bash
+curl -X POST http://localhost:3000/api/v1/notifications \
+  -H "Content-Type: application/json" \
+  -d '{
+    "userId": "slack-test",
+    "channel": "webhook",
+    "template": "Notification",
+    "channelOptions": {
+      "url": "https://hooks.slack.com/services/YOUR/WEBHOOK/URL",
+      "slackBlocks": [
+        {
+          "type": "header",
+          "text": {
+            "type": "plain_text",
+            "text": "Order Shipped!"
+          }
+        }
+      ]
+    }
+  }'
+```
+
+### Expected Behavior
+
+**Slack Integration:**
+- Auto-detects Slack webhooks by URL pattern (`slack.com`, `hooks.slack.com`)
+- Formats payload with `text` field (Slack format)
+- Supports Slack-specific options (username, emoji, channel, blocks)
+- Falls back to `SLACK_WEBHOOK_URL` environment variable when `slack: true` is set
+- Masks webhook URLs in logs for security
+- Maintains backward compatibility with generic webhooks
 
 ## Dependencies & Technologies
 
