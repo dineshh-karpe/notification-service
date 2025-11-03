@@ -41,6 +41,7 @@ async function bootstrap() {
   const document = SwaggerModule.createDocument(app, config);
   document.tags = [
     { name: 'Health' },
+    { name: 'Notifications' },
   ];
 
   SwaggerModule.setup('docs', app, document, {

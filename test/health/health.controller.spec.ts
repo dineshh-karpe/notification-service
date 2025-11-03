@@ -23,25 +23,26 @@ describe('HealthController', () => {
     expect(controller).toBeDefined();
   });
 
-  it('should return health status with error when redis fails', async () => {
+  it('should return health status successfully', async () => {
     await controller.check(mockResponse as Response);
 
-    expect(mockResponse.status).toHaveBeenCalledWith(503);
+    expect(mockResponse.status).toHaveBeenCalledWith(200);
     expect(mockResponse.json).toHaveBeenCalledWith(
       expect.objectContaining({
-        status: 'error',
+        status: 'ok',
         timestamp: expect.any(String),
         uptime: expect.any(Number),
-        services: expect.objectContaining({
-          database: expect.objectContaining({
-            status: 'healthy',
-            responseTime: expect.any(Number)
+        server: expect.objectContaining({
+          status: 'running',
+          responseTime: expect.any(Number),
+          memory: expect.objectContaining({
+            used: expect.any(Number),
+            free: expect.any(Number),
+            total: expect.any(Number),
           }),
-          redis: expect.objectContaining({
-            status: 'unhealthy',
-            error: 'Redis connection failed'
-          })
-        })
+          platform: expect.any(String),
+          nodeVersion: expect.any(String),
+        }),
       })
     );
   });

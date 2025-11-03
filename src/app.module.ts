@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { TerminusModule } from '@nestjs/terminus';
 import { HealthModule } from './module/health.module';
+import { NotificationModule } from './module/notification.module';
 
 @Module({
   imports: [
@@ -11,6 +12,7 @@ import { HealthModule } from './module/health.module';
     }),
     TerminusModule,
     HealthModule,
+    NotificationModule,
   ],
 })
 export class AppModule {}
